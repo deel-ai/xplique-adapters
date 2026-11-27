@@ -472,6 +472,19 @@ def preprocess_images(raw_images, model_name, config, weights=None, framework="t
     return input_tensor
 
 
+def mask_yolox_padding(coeffs_u, images, canvas_size):
+    canvas_h, canvas_w = canvas_size
+    map_h, map_w = coeffs_u.shape[1:3]
+    coeffs_u = coeffs_u.copy()
+    for idx, image in enumerate(images):
+        scale = min(canvas_h / image.height, canvas_w / image.width)
+        valid_h = int(np.ceil(int(image.height * scale) * map_h / canvas_h))
+        valid_w = int(np.ceil(int(image.width * scale) * map_w / canvas_w))
+        coeffs_u[idx, valid_h:] = 0
+        coeffs_u[idx, :, valid_w:] = 0
+    return coeffs_u
+
+
 def get_class_names(model_name, model, framework="torch"):
     """Get the class names for the specified model and framework."""
     if framework == "tf":
@@ -811,6 +824,14 @@ def run_craft(args, output_dir=None, device_override=None):
 
     display_plots, display_kwargs = plot_inputs(display_input_tensor)
     dataset_plots, dataset_kwargs = plot_inputs(input_tensor)
+
+    if args.model == "yolox":
+        display_kwargs["coeffs_u"] = mask_yolox_padding(
+            display_kwargs["coeffs_u"], [display_raw_image], config["image_size"]
+        )
+        dataset_kwargs["coeffs_u"] = mask_yolox_padding(
+            dataset_kwargs["coeffs_u"], raw_images, config["image_size"]
+        )
 
     print("\n" + "="*80)
     print("8. Displaying Concepts")
